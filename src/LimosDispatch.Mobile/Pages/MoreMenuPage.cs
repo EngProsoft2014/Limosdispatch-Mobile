@@ -29,9 +29,11 @@ public sealed partial class MoreMenuPage : ContentPage
         var languagePicker = new ChoicePicker { Title = LocalizationService.Text("Language"), ItemsSource = model.Languages, DisplayMember = "Name", BindingContext = model };
         languagePicker.SetBinding(ChoicePicker.SelectedItemProperty, nameof(model.SelectedLanguage));
         AddRow("language.png", "Language", "Choose your preferred language", async () => { await languagePicker.OpenAsync(); BuildMenu(); });
+        if (model.User?.IsDriver == true) AddRow("account_menu.png", "Customer reviews", "Your rating and passenger feedback", () => Navigation.PushAsync(new DriverReviewsPage(api)));
         if(model.HasDriverSettings)AddRow("sync_menu.png", "Synchronization", "Pending journeys and location uploads", () => nav.PushAsync<SynchronizationPage>());
         if (model.User is { } user && (user.CanDispatch || user.IsDriver))
             AddRow("mileage_menu.png", "Mileage", "Odometer readings and mileage history", () => nav.PushAsync<MileageReportPage>());
+        if (model.User?.Can("Customers") == true && model.User.CanDispatch) AddRow("chauffeurs_menu.png", "Customers", "Individual customers and company accounts", () => Navigation.PushAsync(new CustomersPage(finance, api, Handler!.MauiContext!.Services.GetRequiredService<AuthService>())));
         if (model.User?.IsAdmin == true)
         {
             AddRow("vehicles_menu.png", "Vehicles", "View, add and edit vehicles", () => Navigation.PushAsync(new FleetDirectoryPage(finance, api, true)));

@@ -9,6 +9,39 @@ public sealed class CreateRideViewModel : BaseViewModel
     private Trip? editing; private JsonElement original; private string editId="", pricingIdentity=""; private bool initializing;
     public string PageTitle=>LocalizationService.Text(editing is null?"New journey":"Edit journey");
     public void ConfigureEdit(string id)=>editId=id;
+    private bool addRecordedExtra, recordedExtraSaved;
+    private string recordedExtraType = "Extra Distance", recordedExtraQuantity = "", recordedExtraAmount = "", recordedExtraDescription = "";
+    private readonly string recordedExtraRequestId = Guid.NewGuid().ToString();
+    public IReadOnlyList<string> RecordedExtraTypes { get; } = ["Extra Distance", "Extra Time"];
+    public bool AddRecordedExtra { get => addRecordedExtra; set => Set(ref addRecordedExtra, value); }
+    public string RecordedExtraType { get => recordedExtraType; set => Set(ref recordedExtraType, value); }
+    public string RecordedExtraQuantity { get => recordedExtraQuantity; set => Set(ref recordedExtraQuantity, value); }
+    public string RecordedExtraAmount { get => recordedExtraAmount; set => Set(ref recordedExtraAmount, value); }
+    public string RecordedExtraDescription { get => recordedExtraDescription; set => Set(ref recordedExtraDescription, value); }
+
+    public IReadOnlyList<string> BookingSources { get; } = ["Customer account – Individual", "Customer account – Company", "Partner network"];
+    private string bookingSourceChoice = "Customer account – Individual";
+    private Passenger? bookingCustomer;
+    public string BookingSourceChoice
+    {
+        get => bookingSourceChoice;
+        set { if (Set(ref bookingSourceChoice, value)) { BookingCustomer = null; Raise(nameof(BookingCustomerDisplay)); } }
+    }
+    public Passenger? BookingCustomer { get => bookingCustomer; private set { Set(ref bookingCustomer, value); Raise(nameof(BookingCustomerDisplay)); } }
+    public string BookingCustomerDisplay => BookingCustomer?.Name ?? (BookingSourceChoice == "Partner network" ? "Select accepted partner" : "Guest / no saved customer");
+    public AsyncCommand BookingCustomerCommand { get; }
+
+    public IReadOnlyList<string> ReservationTypes { get; } = ["Standard", "Fare In"];
+    private string reservationType = "Standard", recordedFare = "";
+    private bool notifyPassenger, historical;
+    public string ReservationType { get => reservationType; set { if (Set(ref reservationType, value)) { Raise(nameof(IsThirdParty)); Raise(nameof(IsRecorded)); } } }
+    public bool IsNewReservation => editing is null;
+    public bool IsThirdParty => ReservationType == "Fare In";
+    public bool IsRecorded => IsThirdParty;
+    public bool Historical { get => historical; private set { if (Set(ref historical, value)) { if (value) NotifyPassenger = false; Raise(nameof(IsRecorded)); } } }
+    public bool NotifyPassenger { get => notifyPassenger; set => Set(ref notifyPassenger, value); }
+    public string RecordedFare { get => recordedFare; set => Set(ref recordedFare, value); }
+
     private string PricingIdentity()=>$"{passenger?.CustomerId}|{Pickup}|{Dropoff}|{TripType}|{VehicleType}|{Hours}|{CouponCode}|{PaymentMethod}";
     private bool KeepPrice=>editing is not null&&PricingIdentity()==pricingIdentity;
     private readonly string draftId = "LD-" + Guid.NewGuid();
@@ -104,6 +137,18 @@ public sealed class CreateRideViewModel : BaseViewModel
         this.finance=finance;this.dispatch = dispatch; this.nav = nav; this.api = api; this.google = google; this.auth = auth; this.quotes = quotes;
         CheckCouponCommand = new(() => Run(async () => { if (passenger is null || calculatedFare is null) throw new InvalidOperationException("Select a passenger and complete pricing before checking a coupon."); await PreviewQuote(); }));
         RefreshCommand = new(LoadAsync); SaveCommand = new(() => Run(Save));
+        BookingCustomerCommand = new(() => Run(async () =>
+        {
+            if (BookingSourceChoice == "Partner network")
+                throw new InvalidOperationException("Partner selection requires the accepted network list. Choose a customer account to continue.");
+            var selected = await nav.SelectPassengerAsync();
+            if (selected is null) return;
+            var company = selected.AccountKind == "Company" || selected.Type == "Corporate";
+            if (company != (BookingSourceChoice == "Customer account – Company"))
+                throw new InvalidOperationException("Choose a customer matching the selected account category.");
+            BookingCustomer = selected;
+            version = (await dispatch.TripRecordsAsync()).Version;
+        }));
         PassengerCommand = new(() => Run(async () =>
         {
             var selected = await nav.SelectPassengerAsync();
@@ -130,9 +175,22 @@ public sealed class CreateRideViewModel : BaseViewModel
         {
             var fleet = await api.GetAsync<List<FleetVehicle>>("api/data/fleet");
             Vehicles.Clear(); foreach (var v in fleet.Where(v => v.Status == "Active")) Vehicles.Add(v);
-            Drivers.Clear(); foreach (var d in (await dispatch.DriversAsync()).Where(d => d.Status == "Active" && !string.IsNullOrWhiteSpace(d.TrackingId))) Drivers.Add(d);
+            var workspace = await finance.WorkspaceAsync();
+            Drivers.Clear(); foreach (var d in FinanceService.Read(workspace, "drivers", new List<Driver>()).Where(d => string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase))) Drivers.Add(d);
         }
         if(editing is not null){initializing=true;var t=editing;passenger=new Passenger{CustomerId=t.CustomerId,Name=t.Name,Phone=t.Phone,Email=t.CustomerEmail};name=t.Name;phone=t.Phone;email=t.CustomerEmail;pickup=t.From;dropoff=t.HasDropoff?t.To:"";notes=t.Notes;flight=t.Flight;date=DateTime.Parse(t.Date,System.Globalization.CultureInfo.InvariantCulture);time=TimeSpan.Parse(t.Time,System.Globalization.CultureInfo.InvariantCulture);timezone=t.Timezone;type=t.TripType;vehicleType=t.VehicleType;hours=t.Hours.ToString(System.Globalization.CultureInfo.InvariantCulture);people=t.People.ToString(System.Globalization.CultureInfo.InvariantCulture);couponCode=t.CouponCode;paymentMethod=t.PaymentMethod;paymentStatus=t.Paid;boosterSeats=t.ChildSeats.FirstOrDefault(x=>x.Type=="Booster seat")?.Quantity.ToString()??"0";infantSeats=t.ChildSeats.FirstOrDefault(x=>x.Type=="Infant seat")?.Quantity.ToString()??"0";selectedDriver=Drivers.FirstOrDefault(d=>d.TrackingId==t.DriverId||original.TryGetProperty("driver",out var dn)&&dn.GetString()==d.Name);selectedVehicle=Vehicles.FirstOrDefault(v=>v.DisplayName==t.Vehicle);routeMeters=t.GoogleDistanceMeters>0?t.GoogleDistanceMeters:t.DistanceMiles*1609.344m;routeIdentity=Pickup+"|"+Dropoff;miles=t.DistanceMiles.ToString(System.Globalization.CultureInfo.InvariantCulture);fare=t.FareBeforeDiscount.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture);pricingIdentity=PricingIdentity();quote=new ReservationQuote{Price=t.Price,FareBeforeDiscount=t.FareBeforeDiscount,CustomerDiscount=t.CustomerDiscount,CouponDiscount=t.CouponDiscount,TotalAfterDiscount=t.TotalAfterDiscount,CreditCardFee=t.CreditCardFee,CreditCardFeeRate=t.CreditCardFeeRate,CreditCardFeeFixed=t.CreditCardFeeFixed,CouponCode=t.CouponCode,CouponId=t.CouponId};quoteStatus="Existing price is retained unless the passenger, route, hours, vehicle type, coupon or payment method changes.";initializing=false;QuoteChanged();Raise(string.Empty);}
+        if (original.ValueKind == JsonValueKind.Object)
+        {
+            var customerRows = await api.GetAsync<List<Passenger>>("api/data/customers");
+            var accountId = original.TryGetProperty("fareInAccountId", out var fareAccount) && fareAccount.ValueKind == JsonValueKind.String
+                ? fareAccount.GetString() : editing?.CustomerId;
+            BookingCustomer = customerRows.FirstOrDefault(customer => customer.CustomerId == accountId);
+            bookingSourceChoice = BookingCustomer?.AccountKind == "Company" || BookingCustomer?.Type == "Corporate"
+                ? "Customer account – Company" : "Customer account – Individual";
+            Raise(nameof(BookingSourceChoice));
+            NotifyPassenger = original.TryGetProperty("notifyPassenger", out var notify) && notify.ValueKind == JsonValueKind.True;
+            ReservationType = editing?.BookingSource == "Third Party" ? "Fare In" : "Standard";
+        }
         loaded = true; if(editing is null)UpdateFare();
     });
     private void UpdateFare()
@@ -154,7 +212,7 @@ public sealed class CreateRideViewModel : BaseViewModel
         quoteCancellation?.Cancel(); quoteCancellation?.Dispose(); quoteCancellation = new(); var ct = quoteCancellation.Token;
         quote = null; QuoteChanged();
         if (passenger is null || calculatedFare is null) { QuoteStatus = "Select a passenger and complete the route or hours to see the final total."; return; }
-        var customer = passenger.CustomerId; var fare = calculatedFare.Total; QuoteStatus = "Checking the customer’s price…";
+        var customer = BookingCustomer?.CustomerId ?? passenger.CustomerId; var fare = calculatedFare.Total; QuoteStatus = "Checking the customer’s price…";
         try
         {
             await Task.Delay(300, ct);
@@ -197,7 +255,25 @@ public sealed class CreateRideViewModel : BaseViewModel
     private async Task Save()
     {
         if (saved) return;
-        if (created is not null) { await FinishAssignment(); return; }
+        if (created is not null)
+        {
+            if (Historical)
+            {
+                await SaveRecordedExtraAsync();
+                saved = true;
+                await nav.PopAsync();
+                await nav.OpenTripAsync(created);
+            }
+            else await FinishAssignment();
+            return;
+        }
+        if (editing is null)
+        {
+            var timing = await api.PostAsync<JsonElement>("api/reservations/historical/check",
+                new { date = Date.ToString("yyyy-MM-dd"), time = Time.ToString(@"hh:mm") });
+            Historical = timing.GetProperty("isPast").GetBoolean();
+            if (Historical || IsThirdParty) { await SaveRecordedAsync(); return; }
+        }
         // Display-only card price preview: no card intent, collection or confirmation is initiated.
         if ((IsCreditCard || editing?.PaymentMethod == "Credit Card") && !KeepPrice) throw new InvalidOperationException("Card collection is not enabled in this mobile build. Complete card checkout on the web or select another payment method.");
         validatingContact = true; PhoneError = InputValidation.PhoneError(Phone); EmailError = InputValidation.EmailError(Email);
@@ -223,7 +299,7 @@ public sealed class CreateRideViewModel : BaseViewModel
         trip.PassengerId = passenger.CustomerId; trip.CustomerId = passenger.CustomerId; trip.BookingSource = "Customer account";
         trip.ChildSeats = seats; trip.ChildSeatSummary = seats.Count == 0 ? "Not required" : string.Join(" · ", seats.Select(s => $"{s.Quantity} × {s.Type}"));
         trip.Paid = PaymentStatus; trip.Vehicle = SelectedVehicle?.DisplayName ?? "Unassigned";
-        if(!KeepPrice){var confirmedQuote = await quotes.QuoteAsync(calculatedFare!.Total, passenger.CustomerId, couponCode: CouponCode, paymentMethod: PaymentMethod,tripId:editing?.Id);BookingQuoteService.Apply(trip, confirmedQuote, PaymentMethod);}
+        if(!KeepPrice){var confirmedQuote = await quotes.QuoteAsync(calculatedFare!.Total, BookingCustomer?.CustomerId ?? passenger.CustomerId, couponCode: CouponCode, paymentMethod: PaymentMethod,tripId:editing?.Id);BookingQuoteService.Apply(trip, confirmedQuote, PaymentMethod);}
         if(editing is not null){
           if(auth.User?.Can("Reservations","Edit")!=true)throw new UnauthorizedAccessException();
           var fresh=(await dispatch.TripsAsync()).Trips.FirstOrDefault(t=>t.Id==editing.Id)??throw new InvalidOperationException("Journey no longer exists.");
@@ -235,12 +311,14 @@ public sealed class CreateRideViewModel : BaseViewModel
           if(SelectedDriver is null)patch["vehicle"]=SelectedVehicle?.DisplayName??editing.Vehicle;
           // Existing ledger payment state is intentionally preserved; changing it uses a separate explicit action.
           
+          ApplyBookingSource(patch);
+          patch["notifyPassenger"] = NotifyPassenger;
           await finance.UpdateAsync("trips",editing.Id,original,patch,version,"Reservations");
           created=(await dispatch.TripsAsync()).Trips.First(t=>t.Id==editing.Id);await FinishAssignment();return;
         }
         if (!await nav.ConfirmAsync("Create journey", LocalizationService.Format("Create the journey for {0} on {1}? Total: {2} {3}.", Name, trip.Schedule, trip.Price.ToString("0.00"), CompanySettingsService.Currency))) return;
         Trip savedTrip;
-        try { savedTrip = await dispatch.CreateTripAsync(trip, version); }
+        try { savedTrip = await CreateWithNotificationAsync(trip); }
         catch (ApiException ex) when ((int)ex.Status == 409) { version = (await dispatch.TripRecordsAsync()).Version; throw; }
         created = savedTrip; Raise(nameof(CanEdit)); Raise(nameof(SaveLabel));
         await FinishAssignment();
@@ -250,6 +328,132 @@ public sealed class CreateRideViewModel : BaseViewModel
             await page.DisplayAlertAsync(LocalizationService.Text("Trip fare"), message, LocalizationService.Text("OK"));
         }
     }
+    private void ApplyBookingSource(Dictionary<string, object?> record)
+    {
+        var company = BookingSourceChoice == "Customer account – Company";
+        if (BookingSourceChoice == "Partner network") throw new InvalidOperationException("Select an accepted partner before saving.");
+        if (company && BookingCustomer is null) throw new InvalidOperationException("Select a company account.");
+        if (IsThirdParty)
+        {
+            record["bookingSource"] = "Third Party";
+            record["thirdPartyReservation"] = true;
+            record["fareInSource"] = company ? "Company" : "Individual";
+            record["fareInAccountId"] = BookingCustomer?.CustomerId ?? "";
+            record["fareInPartnerId"] = "";
+        }
+        else
+        {
+            record["bookingSource"] = "Customer account";
+            record["bookingAccountKind"] = company ? "Company" : "Individual";
+            record["customerId"] = BookingCustomer?.CustomerId ?? passenger?.CustomerId ?? "";
+            record["partnerCompanyId"] = "";
+        }
+    }
+
+    private async Task<Trip> CreateWithNotificationAsync(Trip trip)
+    {
+        if (auth.User?.CanCreateTrip != true) throw new UnauthorizedAccessException();
+        var before = await dispatch.TripRecordsAsync();
+        var existing = before.Rows.FirstOrDefault(row => row.ClientRequestId == draftId || row.Id == draftId);
+        if (existing is not null) return existing;
+        if (before.Version != version) throw new InvalidOperationException("Data changed. Refresh and review before saving.");
+        trip.ClientRequestId = draftId;
+        var record = JsonSerializer.SerializeToElement(trip, ApiRepository.Json).EnumerateObject()
+            .Where(field => field.Name is not ("extras" or "history"))
+            .ToDictionary(field => field.Name, field => (object?)field.Value.Clone());
+        ApplyBookingSource(record);
+        record["notifyPassenger"] = NotifyPassenger;
+        var result = await api.PostAsync<Records<Trip>>("api/records/trips", new { version, record });
+        return result.Rows.SingleOrDefault(row => row.ClientRequestId == draftId || row.Id == draftId)
+            ?? throw new InvalidOperationException("Journey saved. Refresh Rides before trying again.");
+    }
+
+    private async Task SaveRecordedAsync()
+    {
+        if (auth.User?.CanCreateTrip != true) throw new UnauthorizedAccessException();
+        if (string.IsNullOrWhiteSpace(Pickup) || (IsDistance && string.IsNullOrWhiteSpace(Dropoff)))
+            throw new InvalidOperationException("Enter the pickup and drop-off addresses.");
+        ValidateRecordedExtra();
+        if (!IsThirdParty) UpdateFare();
+        var fare = IsThirdParty ? Number(RecordedFare, "fare") :
+            calculatedFare?.Total ?? throw new InvalidOperationException("Complete the route and pricing before saving.");
+        var people = Number(People, "passenger count");
+        if (people < 1 || people != decimal.Truncate(people)) throw new InvalidOperationException("Choose a valid passenger count.");
+        var hours = Number(Hours, "hours", !IsHourly);
+        if (IsHourly && hours <= 0) throw new InvalidOperationException("Enter booked hours.");
+        if (Historical)
+        {
+            var check = await api.PostAsync<JsonElement>("api/reservations/historical/check",
+                new { date = Date.ToString("yyyy-MM-dd"), time = Time.ToString(@"hh:mm") });
+            if (!check.GetProperty("isPast").GetBoolean()) throw new InvalidOperationException("Historical entries require a pickup time in the past.");
+        }
+        var customerId = IsThirdParty ? "" : BookingCustomer?.CustomerId ?? passenger?.CustomerId ?? "";
+        var quote = await quotes.QuoteAsync(fare, customerId, couponCode: CouponCode, paymentMethod: PaymentMethod);
+        if (!await nav.ConfirmAsync(Historical ? "Save historical journey" : "Create journey",
+            Historical ? "Save this journey as Completed without sending notifications or charging a card?" : $"Save Fare In journey? Total: {Money(quote.Price)}")) return;
+        var trip = new Trip
+        {
+            Id = draftId, ClientRequestId = draftId, Name = string.IsNullOrWhiteSpace(Name) ? "Third Party" : Name,
+            Phone = Phone, CustomerEmail = Email, CustomerId = customerId, PassengerId = customerId,
+            BookingSource = IsThirdParty ? "Third Party" : "Customer account",
+            From = Pickup, To = IsDistance ? Dropoff : "As directed", Notes = Notes, Flight = Flight,
+            Date = Date.ToString("yyyy-MM-dd"), Time = Time.ToString(@"hh:mm"), Timezone = Timezone,
+            TripType = TripType, VehicleType = VehicleType, Hours = hours, People = people,
+            PickupAt = TripWorkflow.PickupUnix(Date, Time, Timezone), Paid = "Pending",
+            Status = Historical ? "Completed" : "Unassigned",
+            DriverId = Historical ? SelectedDriver?.TrackingId ?? "" : "",
+            DriverName = Historical ? SelectedDriver?.Name ?? "" : "",
+            Vehicle = SelectedVehicle?.DisplayName ?? "Unassigned"
+        };
+        BookingQuoteService.Apply(trip, quote, PaymentMethod);
+        if (Historical)
+        {
+            var record = JsonSerializer.SerializeToElement(trip, ApiRepository.Json).EnumerateObject()
+                .Where(field => field.Name is not ("extras" or "history"))
+                .ToDictionary(field => field.Name, field => (object?)field.Value.Clone());
+            ApplyBookingSource(record);
+            record["notifyPassenger"] = false;
+            var result = await api.PostAsync<JsonElement>("api/reservations/historical",
+                new { version, confirmHistorical = true, trip = record });
+            created = result.GetProperty("trip").Deserialize<Trip>(ApiRepository.Json)
+                ?? throw new InvalidOperationException("Refresh Rides to view the saved historical journey.");
+            saved = true;
+            await nav.PopAsync();
+            await nav.OpenTripAsync(created);
+            return;
+        }
+        created = await CreateWithNotificationAsync(trip);
+        await FinishAssignment();
+    }
+
+    private void ValidateRecordedExtra()
+    {
+        if (!IsThirdParty || !AddRecordedExtra) return;
+        var quantity = Number(RecordedExtraQuantity, "extra quantity");
+        var amount = Number(RecordedExtraAmount, "additional charge");
+        if (quantity <= 0 || quantity > 100000 || decimal.Round(quantity, 2) != quantity)
+            throw new InvalidOperationException("Extra quantity must be positive, up to 100000, with at most two decimal places.");
+        if (amount > 1000000 || decimal.Round(amount, 2) != amount)
+            throw new InvalidOperationException("Enter an additional charge up to 1000000 with at most two decimal places.");
+        if (string.IsNullOrWhiteSpace(RecordedExtraDescription) || RecordedExtraDescription.Trim().Length > 1000)
+            throw new InvalidOperationException("Enter an extra description up to 1000 characters.");
+    }
+
+    private async Task SaveRecordedExtraAsync()
+    {
+        if (!IsThirdParty || !AddRecordedExtra || recordedExtraSaved || created is null) return;
+        ValidateRecordedExtra();
+        var response = await api.PostAsync<JsonElement>("api/reservations/third-party/extras", new
+        {
+            tripId = created.Id, requestId = recordedExtraRequestId, type = RecordedExtraType == "Extra Time" ? "Time" : "Distance",
+            quantity = Number(RecordedExtraQuantity, "extra quantity"),
+            amount = Number(RecordedExtraAmount, "additional charge"), description = RecordedExtraDescription.Trim()
+        });
+        created = response.GetProperty("trip").Deserialize<Trip>(ApiRepository.Json)
+            ?? throw new InvalidOperationException("Refresh Rides to review the saved extra.");
+        recordedExtraSaved = true;
+    }
+
     private async Task FinishAssignment()
     {
         if (created is null) return;
@@ -264,6 +468,7 @@ public sealed class CreateRideViewModel : BaseViewModel
             }
             created = (await dispatch.TripsAsync()).Trips.First(t => t.Id == created.Id);
         }
+        await SaveRecordedExtraAsync();
         saved = true; await nav.PopAsync(); await nav.OpenTripAsync(created);
     }
 }

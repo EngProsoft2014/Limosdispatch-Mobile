@@ -6,6 +6,7 @@ namespace LimosDispatch.Mobile.Platforms.Android;
 
 internal static class AndroidPush
 {
+    internal const string ReminderChannelId = "ride_reminders_alarm_v1";
     internal const string ChannelId = "ride_updates_v2";
     internal static void Configure()
     {
@@ -18,6 +19,17 @@ internal static class AndroidPush
             .SetContentType(global::Android.Media.AudioContentType.Sonification)!.Build()!;
         channel.SetSound(sound, attributes);
         manager.CreateNotificationChannel(channel);
+        var reminderChannel = new NotificationChannel(ReminderChannelId, "Trip reminder alarm", NotificationImportance.High)
+        {
+            Description = "Audible reminders before assigned trips",
+            LockscreenVisibility = NotificationVisibility.Private
+        };
+        var alarmAttributes = new global::Android.Media.AudioAttributes.Builder()!
+            .SetUsage(global::Android.Media.AudioUsageKind.Alarm)!
+            .SetContentType(global::Android.Media.AudioContentType.Sonification)!.Build()!;
+        reminderChannel.SetSound(global::Android.Media.RingtoneManager.GetDefaultUri(global::Android.Media.RingtoneType.Alarm), alarmAttributes);
+        reminderChannel.EnableVibration(true);
+        manager.CreateNotificationChannel(reminderChannel);
         FirebaseCloudMessagingImplementation.ChannelId = ChannelId;
         FirebaseCloudMessagingImplementation.SmallIconRef = Resource.Drawable.ic_stat_notification;
         // A distinct identity per notification keeps multiple taps from opening the last ride.
@@ -31,12 +43,20 @@ internal static class AndroidPush
             var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(target.NotificationId));
             var id = BitConverter.ToInt32(bytes, 0) & int.MaxValue;
             var pending = PendingIntent.GetActivity(context, id, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
-            var builder = new NotificationCompat.Builder(context, ChannelId);
+            var reminder = notification.Data.TryGetValue("type", out var type) && type == "ride_reminder";
+            var builder = new NotificationCompat.Builder(context, reminder ? ReminderChannelId : ChannelId);
+            if (reminder)
+            {
+                builder.SetCategory(NotificationCompat.CategoryAlarm);
+                builder.SetTimeoutAfter(60000);
+            }
             builder.SetSmallIcon(Resource.Drawable.ic_stat_notification);
             builder.SetContentTitle(notification.Title); builder.SetContentText(notification.Body);
             builder.SetStyle(new NotificationCompat.BigTextStyle().BigText(notification.Body));
             builder.SetPriority(NotificationCompat.PriorityHigh); builder.SetAutoCancel(true); builder.SetContentIntent(pending);
-            manager.Notify(id, builder.Build());
+            var displayed = builder.Build();
+            if (reminder) displayed.Flags |= NotificationFlags.Insistent;
+            manager.Notify(id, displayed);
         };
     }
     internal static void Receive(Intent? intent)

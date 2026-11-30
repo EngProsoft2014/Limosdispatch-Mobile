@@ -29,10 +29,18 @@ public sealed class PassengerSearchViewModel : BaseViewModel
     public AsyncCommand NewCommand { get; }
     public AsyncCommand CancelNewCommand { get; }
     public AsyncCommand SaveCommand { get; }
-    public PassengerSearchViewModel(PassengerService passengers)
+    public PassengerSearchViewModel(PassengerService passengers, LimosDispatch.Core.GenericRepository.IGenericRepository api, FinanceService finance)
     {
         this.passengers = passengers; RefreshCommand = new(LoadAsync);
-        NewCommand = new(() => { if (CanShowAdd) { if (string.IsNullOrWhiteSpace(Name) && string.IsNullOrWhiteSpace(Phone)) { if (PassengerService.Digits(Query).Length >= 5 && !Query.Any(char.IsLetter)) Phone = Query; else Name = Query; } ShowNew = true; Error = ""; } return Task.CompletedTask; });
+        NewCommand = new(async () =>
+        {
+            if (!CanAdd) return;
+            var page = new Pages.CustomerEditorPage(api, finance, null, async customer =>
+            {
+                if (Selected is not null) await Selected(customer);
+            });
+            await Shell.Current.CurrentPage.Navigation.PushModalAsync(page);
+        });
         CancelNewCommand = new(() => { ShowNew = false; Error = ""; return Task.CompletedTask; });
         SaveCommand = new(() => Run(async () =>
         {

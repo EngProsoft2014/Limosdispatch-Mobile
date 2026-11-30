@@ -9,7 +9,7 @@ public partial class PassengerSearchPage : ContentPage
     public Task<Passenger?> Result => result.Task;
     public PassengerSearchPage(PassengerSearchViewModel model) { InitializeComponent(); BindingContext = this.model = model; model.Selected = passenger => Close(passenger); }
     protected override async void OnAppearing() { base.OnAppearing(); await UserFeedback.RunAsync(model.LoadAsync); }
-    protected override void OnDisappearing() { base.OnDisappearing(); if (!closing) result.TrySetResult(null); }
+    protected override void OnDisappearing() { base.OnDisappearing(); if (!closing && !Navigation.ModalStack.Contains(this)) result.TrySetResult(null); }
     private async Task Close(Passenger? value) { if (closing) return; closing = true; try { await Navigation.PopModalAsync(); result.TrySetResult(value); } catch { closing = false; throw; } }
     private async void OnResultTapped(object? sender, TappedEventArgs args) { if (!closing && !model.IsBusy && sender is BindableObject { BindingContext: Passenger p }) await UserFeedback.RunAsync(() => Close(p)); }
     private async void OnCancel(object? sender, EventArgs args) { if (!model.IsBusy) await UserFeedback.RunAsync(() => Close(null)); }

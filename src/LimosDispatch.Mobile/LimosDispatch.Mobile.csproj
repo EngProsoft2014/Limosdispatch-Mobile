@@ -23,6 +23,7 @@
 </PropertyGroup><ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
 <BundleResource Include="Platforms/iOS/GoogleService-Info.plist" LogicalName="GoogleService-Info.plist"/>
 <BundleResource Include="Platforms/iOS/Resources/limosdispatch_alert.wav" LogicalName="limosdispatch_alert.wav"/>
+<BundleResource Include="Platforms/iOS/Resources/ride_reminder.caf" LogicalName="ride_reminder.caf"/>
 <PackageReference Include="AdamE.Google.iOS.Maps" Version="9.2.0.8"/>
 </ItemGroup>
 <Import Project="../LimosDispatch.Core/LimosDispatch.Core.projitems" Label="Shared"/></Project>

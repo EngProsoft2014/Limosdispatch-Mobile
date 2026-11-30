@@ -189,10 +189,11 @@ public sealed class TripDetailViewModel : BaseViewModel
         await Reload();
         if (CanAssign)
         {
-            var list = await dispatch.DriversAsync();
+            var workspace = await finance.WorkspaceAsync();
+            var list = FinanceService.Read(workspace, "drivers", new List<Driver>());
             var savedVehicle = Trip.Vehicle;
             Drivers.Clear();
-            foreach (var candidate in list.Where(d => !string.IsNullOrWhiteSpace(d.TrackingId)))
+            foreach (var candidate in list.Where(d => string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase)))
                 Drivers.Add(candidate);
 
             SelectedDriver = string.IsNullOrWhiteSpace(Trip.DriverId) ? null :

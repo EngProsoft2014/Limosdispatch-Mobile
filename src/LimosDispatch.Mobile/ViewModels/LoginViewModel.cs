@@ -58,11 +58,20 @@ public sealed class LoginViewModel : BaseViewModel
     public string Password { get => password; set { if (Set(ref password, value) && validating) Validate(); } }
     public string NewPassword { get => newPassword; set => Set(ref newPassword, value); }
     public bool MustChangePassword { get => changing; set => Set(ref changing, value); }
+    public AsyncCommand BackToLoginCommand { get; }
     public AsyncCommand LoginCommand { get; }
     public AsyncCommand ChangePasswordCommand { get; }
     public LoginViewModel(AuthService auth, IGenericRepository api, NavigationService nav, RealtimeService realtime, SecureSessionStore sessionStore, CompanySettingsService settings, LoginMemory loginMemory)
     {
         this.auth = auth; this.api = api; this.nav = nav; this.realtime = realtime; this.sessionStore = sessionStore; this.settings = settings; this.loginMemory = loginMemory;
+        BackToLoginCommand = new(() => Run(async () =>
+        {
+            await realtime.ResetAsync();
+            await auth.LogoutAsync(api);
+            Password = "";
+            NewPassword = "";
+            MustChangePassword = false;
+        }));
         LoginCommand = new(() => Run(Login));
         ChangePasswordCommand = new(() => Run(ChangePassword));
     }

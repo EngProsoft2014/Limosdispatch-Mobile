@@ -19,7 +19,7 @@ public sealed class EarningsViewModel:BaseViewModel
  public AsyncCommand CsvCommand{get;}public AsyncCommand PdfCommand{get;}public AsyncCommand FinalizeCommand{get;}public AsyncCommand PaySystemsCommand{get;}public AsyncCommand BalancesCommand{get;}
  public EarningsViewModel(DispatchService dispatch,AuthService auth,FinanceService finance,NavigationService nav,StatementExportService export){this.dispatch=dispatch;this.auth=auth;this.finance=finance;this.nav=nav;this.export=export;RefreshCommand=new(LoadAsync);CsvCommand=new(()=>Run(()=>export.CsvAsync(Statement,company)));PdfCommand=new(()=>Run(()=>export.PdfAsync(Statement,company)));FinalizeCommand=new(()=>Run(async()=>{if(!await nav.ConfirmAsync("Finalize statement",LocalizationService.Text("Finalize this reviewed statement? Its rules and amounts will be preserved.")))return;await finance.FinalizeAsync(Statement);await FetchStatement();}));PaySystemsCommand=new(()=>Run(()=>nav.PushAsync<Pages.PaySystemsPage>()));BalancesCommand=new(()=>Run(()=>nav.PushAsync<Pages.DriverBalancesPage>()));}
  public override Task LoadAsync()=>Run(async()=>{
-   var selected=driver?.PayrollId;selecting=true;try{if(CanViewDrivers){var list=await dispatch.DriversAsync();Drivers.Clear();foreach(var d in list.Where(d=>!string.IsNullOrWhiteSpace(d.PayrollId)))Drivers.Add(d);driver=Drivers.FirstOrDefault(d=>d.PayrollId==selected)??Drivers.FirstOrDefault();Raise(nameof(SelectedDriver));}}finally{selecting=false;}
+   var selected=driver?.PayrollId;selecting=true;try{if(CanViewDrivers){var list=await LoadCompanyDriversAsync();Drivers.Clear();foreach(var d in list)Drivers.Add(d);driver=Drivers.FirstOrDefault(d=>d.PayrollId==selected)??Drivers.FirstOrDefault();Raise(nameof(SelectedDriver));}}finally{selecting=false;}
    // The selected statement is shown before optional company summaries. No sequential N+1 requests.
    if(auth.User?.IsDriver==true||driver is not null)await FetchStatement();else Statement=new();
    if(CanReport){Report=await finance.ReportAsync(ReportFrom,ReportTo);Raise(string.Empty);}
@@ -27,6 +27,21 @@ public sealed class EarningsViewModel:BaseViewModel
    if(CanReport&&auth.User?.Can("Reservations")==true&&auth.User.Can("Expenses")){var w=await finance.WorkspaceAsync();if(w.Data.ContainsKey("trips")&&w.Data.ContainsKey("expenses")){var from=ReportFrom.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);var to=ReportTo.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);bool InRange(string date)=>date.Length>=10&&string.CompareOrdinal(date[..10],from)>=0&&string.CompareOrdinal(date[..10],to)<=0;var trips=FinanceService.Read(w,"trips",new List<Trip>()).Where(t=>!t.IsTest&&InRange(t.Date)).ToList();Collected=trips.Where(t=>t.Paid=="Paid"&&t.Status is not("Cancelled" or "No-show")).Sum(t=>t.Price);Outstanding=trips.Where(t=>t.Status=="Completed"&&t.Paid is not("Paid" or "Refunded")).Sum(t=>t.Price);PayrollPaid=FinanceService.Read(w,"expenses",new List<Expense>()).Where(e=>InRange(e.Date)&&e.CostKind=="Driver payroll payment").Sum(e=>e.Amount);HasCollectionMetrics=true;}}Raise(string.Empty);
    if(CanViewDrivers){var key=Month.ToString("yyyy-MM");using var throttle=new SemaphoreSlim(3);var totals=await Task.WhenAll(Drivers.Select(async d=>{await throttle.WaitAsync();try{var s=(await dispatch.StatementAsync(key,d.PayrollId)).Statement;return new DriverEarnings(d.Name,s.Total,s.Contract);}catch(Exception ex){return new DriverEarnings(d.Name,null,"",LimosDispatch.Core.Helpers.UserFeedback.Message(ex));}finally{throttle.Release();}}));DriverTotals.Clear();foreach(var t in totals)DriverTotals.Add(t);}
  });
+ private async Task<List<Driver>> LoadCompanyDriversAsync()
+ {
+     var workspace = await finance.WorkspaceAsync();
+     var drivers = FinanceService.Read(workspace, "drivers", new List<Driver>());
+     var payrollDrivers = await dispatch.DriversAsync();
+     foreach (var driver in drivers)
+     {
+         var linked = payrollDrivers.FirstOrDefault(candidate =>
+             !string.IsNullOrWhiteSpace(driver.Id) && candidate.Id == driver.Id ||
+             !string.IsNullOrWhiteSpace(driver.TrackingId) && candidate.TrackingId == driver.TrackingId);
+         if (string.IsNullOrWhiteSpace(driver.PayrollId))
+             driver.PayrollId = !string.IsNullOrWhiteSpace(linked?.PayrollId) ? linked.PayrollId : driver.Id;
+     }
+     return drivers.Where(driver => !string.IsNullOrWhiteSpace(driver.PayrollId)).ToList();
+ }
  private Task LoadStatement()=>Run(FetchStatement);
  private async Task FetchStatement(){var ticket=++request;var key=Month.ToString("yyyy-MM");var id=CanViewDrivers?SelectedDriver?.PayrollId:null;if(CanViewDrivers&&string.IsNullOrWhiteSpace(id)){Statement=new();return;}var result=await dispatch.StatementAsync(key,id);if(ticket!=request)return;Statement=result.Statement;company=result.Company;}
 }

@@ -102,9 +102,9 @@ public partial class TrackingPage : ContentPage
         {
             var matches = await Geocoding.Default.GetPlacemarksAsync(location.Latitude, location.Longitude);
             if (!visible || followedId != driver.Id || !model.MapMode) return;
-            var place = matches?.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Thoroughfare));
+            var place = matches?.FirstOrDefault();
             lastStreetLocation = place is null ? null : location;
-            FocusedStreet.Text = place is null ? "" : string.Join(", ", new[] { place.Thoroughfare, place.Locality }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            FocusedStreet.Text = place is null ? "" : string.Join(", ", new[] { string.Join(" ", new[] { place.SubThoroughfare, place.Thoroughfare }.Where(s => !string.IsNullOrWhiteSpace(s))), place.SubLocality, place.Locality, place.AdminArea, place.PostalCode, place.CountryName }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase));
             FocusedStreet.IsVisible = place is not null;
         }
         catch (Exception) { if (visible && followedId == driver.Id) FocusedStreet.IsVisible = false; }

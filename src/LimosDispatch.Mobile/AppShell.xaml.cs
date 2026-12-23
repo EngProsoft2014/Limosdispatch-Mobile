@@ -4,6 +4,10 @@ public partial class AppShell:Shell {
 private EventHandler? languageChanged;
 public AppShell(IServiceProvider services,UserProfile user){
 InitializeComponent();
+#if IOS
+Loaded += (_, _) => Platforms.iOS.IosWorkspaceLayout.Apply(CurrentPage);
+Navigated += (_, _) => Platforms.iOS.IosWorkspaceLayout.Apply(CurrentPage);
+#endif
 Loaded += (_, _) => RefreshTabFonts();
 Navigated += (_, _) => RefreshTabFonts();
 LocalizationService.Instance.Changed += OnFontLanguageChanged;

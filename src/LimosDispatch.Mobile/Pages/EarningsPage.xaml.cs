@@ -11,6 +11,9 @@ public partial class EarningsPage : ContentPage
     {
         InitializeComponent();
         BindingContext = this.model = model;
+#if IOS
+        UseStableReportScroll();
+#endif
         var from = new DateChoicePicker { Date = model.ReportFrom, Format = "dd MMM yy" };
         var to = new DateChoicePicker { Date = model.ReportTo, Format = "dd MMM yy" };
         var apply = new Button { Text = LocalizationService.Text("Apply"), VerticalOptions = LayoutOptions.End, Padding = new Thickness(10, 0) };
@@ -23,6 +26,33 @@ public partial class EarningsPage : ContentPage
         ReportRange.Add(FilterDialog.Field("To", to), 1);
         ReportRange.Add(apply, 2);
     }
+
+#if IOS
+    private void UseStableReportScroll()
+    {
+        // The iOS collection header is remeasured when totals change, resetting its
+        // scroll position. Keep the report in one scroll surface on this platform.
+        // VisibleRows remains explicitly paginated by the existing Load more action.
+        var refresh = (RefreshView)Content;
+        var list = (CollectionView)refresh.Content;
+        var header = (View)list.Header;
+        var footer = (View)list.Footer;
+        list.Header = null;
+        list.Footer = null;
+
+        var rows = new VerticalStackLayout { Spacing = 0 };
+        BindableLayout.SetItemTemplate(rows, list.ItemTemplate);
+        rows.SetBinding(BindableLayout.ItemsSourceProperty, nameof(EarningsViewModel.VisibleRows));
+        list.RemoveBinding(ItemsView.ItemsSourceProperty);
+        list.ItemsSource = null;
+        list.ItemTemplate = null;
+        refresh.Content = new ScrollView
+        {
+            Margin = list.Margin,
+            Content = new VerticalStackLayout { Spacing = 0, Children = { header, rows, footer } }
+        };
+    }
+#endif
 
     protected override void OnDisappearing() { model.Stop(); base.OnDisappearing(); }
 

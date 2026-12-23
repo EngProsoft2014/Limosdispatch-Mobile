@@ -12,6 +12,8 @@ internal static class R12Checks
         var projection = JsonSerializer.Deserialize<Trip>("{\"id\":\"trip-1\",\"driver\":\"Chauffeur\"}", ApiRepository.Json)!;
         Check(projection.DriverName == "Chauffeur", "R12 reservation projection retains chauffeur display name");
         Check(!JsonSerializer.SerializeToElement(projection, ApiRepository.Json).TryGetProperty("driver", out _), "Read-only driver alias cannot overwrite assignment during saving");
+        var pickupTimes = JsonSerializer.Deserialize<List<Trip>>("""[{"pickupAt":null},{"pickupAt":""},{"pickupAt":"1797346800000"},{"pickupAt":1797346800000}]""", ApiRepository.Json)!;
+        Check(pickupTimes.Select(trip => trip.PickupAt).SequenceEqual(new long[] { 0, 0, 1797346800000, 1797346800000 }), "The reservation list accepts missing pickup timestamps and epoch milliseconds encoded as numbers or text");
         var money = JsonSerializer.Deserialize<Trip>("{\"fare\":160,\"price\":148}", ApiRepository.Json)!;
         Check(money.FareBeforeDiscount == 160 && money.Price == 148, "R12 fare and discounted price remain distinct when reading a trip");
         Check(!JsonSerializer.SerializeToElement(money, ApiRepository.Json).TryGetProperty("fare", out _), "Read-only fare alias cannot silently overwrite persisted money fields");

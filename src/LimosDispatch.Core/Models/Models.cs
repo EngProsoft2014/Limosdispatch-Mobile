@@ -47,6 +47,26 @@ public sealed class FlexibleDecimalConverter : JsonConverter<decimal>
     }
     public override void Write(Utf8JsonWriter w, decimal v, JsonSerializerOptions o) => w.WriteNumberValue(v);
 }
+public sealed class PickupTimestampConverter : JsonConverter<long>
+{
+    public override long Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null) return 0;
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out var timestamp)) return timestamp;
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            var text = reader.GetString();
+            if (string.IsNullOrWhiteSpace(text)) return 0;
+            if (long.TryParse(text, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out timestamp)) return timestamp;
+        }
+        throw new JsonException("Invalid pickup timestamp.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue(value);
+}
+
 public sealed class Trip
 {
     public string PassengerId { get; set; } = "";
@@ -93,7 +113,7 @@ public sealed class Trip
     public string Date { get; set; } = "";
     public string Time { get; set; } = "";
     public string Timezone { get; set; } = "America/Chicago";
-    public long PickupAt { get; set; }
+    [JsonConverter(typeof(PickupTimestampConverter))] public long PickupAt { get; set; }
     public string Status { get; set; } = "Unassigned";
     public string Paid { get; set; } = "Pending";
     public string DriverId { get; set; } = "";

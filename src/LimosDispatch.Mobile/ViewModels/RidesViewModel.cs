@@ -129,7 +129,15 @@ public sealed class RidesViewModel : BaseViewModel
             Apply(); Raise(nameof(HasMore)); Raise(nameof(PageSummary)); Raise(nameof(CanSwitchMode)); Raise(nameof(Summary));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception ex) { if (ticket == generation) Error = LimosDispatch.Core.Helpers.UserFeedback.Message(ex); }
+        catch (Exception ex)
+        {
+#if DEBUG
+            var json = ex as System.Text.Json.JsonException ?? ex.InnerException as System.Text.Json.JsonException;
+            var path = System.Text.RegularExpressions.Regex.Replace(json?.Path ?? "", @"[^A-Za-z0-9_.$\[\]]", "");
+            System.Diagnostics.Debug.WriteLine($"[RidesRead] period={Filter} type={ex.GetType().Name} jsonPath={path}");
+#endif
+            if (ticket == generation) Error = LimosDispatch.Core.Helpers.UserFeedback.Message(ex);
+        }
         finally { if (ticket == generation) IsBusy = false; }
     }
     private void Apply()

@@ -2,12 +2,13 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 namespace LimosDispatch.Core.Models;
 
-public sealed record LoginRequest(string Company, string Email, string Password);
+public sealed record LoginRequest(string Company, string Email, string Password, bool RememberDevice = false);
 public sealed class TokenPair
 {
     public string AccessToken { get; set; } = "";
     public string RefreshToken { get; set; } = "";
     public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? RememberUntil { get; set; }
     public bool MustChangePassword { get; set; }
     public string Company { get; set; } = "";
 }
@@ -50,7 +51,11 @@ public sealed class Trip
 {
     public string PassengerId { get; set; } = "";
     public string CustomerId { get; set; } = "";
-    [JsonConverter(typeof(FlexibleDecimalConverter))] public decimal FareBeforeDiscount { get; set; }
+    private decimal? fareBeforeDiscount, legacyFare;
+    [JsonConverter(typeof(FlexibleDecimalConverter))]
+    public decimal FareBeforeDiscount { get => fareBeforeDiscount ?? legacyFare ?? 0; set => fareBeforeDiscount = value; }
+    [JsonPropertyName("fare"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(NullableMoneyConverter))]
+    public decimal? FareAlias { get => null; set => legacyFare = value; }
     [JsonConverter(typeof(FlexibleDecimalConverter))] public decimal CustomerDiscount { get; set; }
     [JsonConverter(typeof(FlexibleDecimalConverter))] public decimal CouponDiscount { get; set; }
     [JsonConverter(typeof(FlexibleDecimalConverter))] public decimal TotalAfterDiscount { get; set; }
@@ -65,6 +70,10 @@ public sealed class Trip
     [JsonPropertyName("childseat")] public string ChildSeatSummary { get; set; } = "Not required";
     [JsonConverter(typeof(FlexibleBooleanConverter))] public bool IsTest { get; set; }
     public string BookingSource { get; set; } = "";
+    public string FareInCompanyName { get; set; } = "";
+    public string FareInSource { get; set; } = "";
+    [JsonIgnore] public bool IsFarmIn => BookingSource == "Third Party";
+    [JsonIgnore] public string FarmInDisplay => IsFarmIn ? "Farm-In · " + (string.IsNullOrWhiteSpace(FareInCompanyName) ? (FareInSource == "Individual" ? "Individual" : "Company unavailable") : FareInCompanyName) : "";
     public List<TripExtra> Extras { get; set; } = [];
     public List<JourneyEvent> History { get; set; } = [];
     public string RouteFrom { get; set; } = "";
@@ -88,7 +97,11 @@ public sealed class Trip
     public string Status { get; set; } = "Unassigned";
     public string Paid { get; set; } = "Pending";
     public string DriverId { get; set; } = "";
-    public string DriverName { get; set; } = "";
+    private string driverName = "", driverLabel = "";
+    public string DriverName { get => string.IsNullOrWhiteSpace(driverName) ? driverLabel : driverName; set => driverName = value ?? ""; }
+    // R12's light reservation projection uses "driver"; full trip responses use "driverName".
+    [JsonPropertyName("driver"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DriverLabel { get => null; set => driverLabel = value ?? ""; }
     public string Vehicle { get; set; } = "";
     public string VehicleType { get; set; } = "";
     public string TripType { get; set; } = "Distance";
@@ -139,7 +152,7 @@ public sealed class Driver
     public string Status { get; set; } = "";
 }
 public sealed class CompanyInfo { public string Currency { get; set; } = ""; public string Name { get; set; } = ""; public string Address {get;set;}="";public string Phone{get;set;}="";public string Email{get;set;}="";public string Website{get;set;}="";public JsonElement Logo{get;set;} }
-public sealed class EarningsEnvelope { public Statement Statement { get; set; } = new(); public CompanyInfo Company { get; set; } = new(); }
+public sealed class EarningsEnvelope { public Statement Statement { get; set; } = new(); public CompanyInfo Company { get; set; } = new(); public long Version { get; set; } public string Token { get; set; } = ""; public bool CanEdit { get; set; } public JsonElement History { get; set; } public JsonElement SavedPeriods { get; set; } }
 public sealed class Statement
 {
     public string DriverId {get;set;}="";
@@ -157,7 +170,8 @@ public sealed class Statement
     [JsonIgnore] public string Contract => System.ValueKind == JsonValueKind.Object && System.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
 }
 public sealed class EarningRow
-{
+{    public string FareInCompanyName { get; set; } = "";
+
     public string Id {get;set;}="";public string Name {get;set;}="";public string Date {get;set;}="";public string Time {get;set;}="";public string From {get;set;}="";public string To {get;set;}="";public string Rule {get;set;}="";public string Error {get;set;}="";public string TripType {get;set;}="";
     public string? ExternalSource {get;set;}public string? ExternalReference {get;set;}public string? SourceKind {get;set;}
     [JsonConverter(typeof(NullableMoneyConverter))]public decimal? Amount {get;set;}
@@ -207,3 +221,7 @@ public sealed record GpsPoint(long CapturedAt, double Latitude, double Longitude
     [JsonIgnore] public double? SpeedMetersPerSecond { get; init; }
 }
 public sealed record LocationBatch(List<GpsPoint> Points);
+
+
+
+

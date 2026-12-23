@@ -1721,4 +1721,10 @@
   <data name="Ui_License_plate_bf59a7" xml:space="preserve"><value>Matrícula</value></data>
   <data name="Ui_Enter_a_name_86c810" xml:space="preserve"><value>Introduce un nombre.</value></data>
   <data name="Ui_Copied_8e3df4" xml:space="preserve"><value>Copiado</value></data>
+  <data name="Ui_Load_all_driver_totals_18ffa3" xml:space="preserve"><value>Cargar totales de todos los conductores</value></data>
+  <data name="Ui_Collection_summary_10e4d5" xml:space="preserve"><value>Resumen de cobros</value></data>
+<data name="Ui_Not_loaded_450966" xml:space="preserve"><value>Sin cargar</value></data>
+  <data name="Ui_Use_calculated_fare_b06a39" xml:space="preserve"><value>Usar la tarifa calculada</value></data>
 </root>
+
+

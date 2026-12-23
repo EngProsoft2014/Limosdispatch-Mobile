@@ -5,7 +5,7 @@ using LimosDispatch.Core.Models;
 namespace LimosDispatch.Core.Services;
 public sealed class PassengerService(IGenericRepository api, AuthService auth)
 {
-    public bool CanAdd => auth.User?.Can("Customers", "Add") == true;
+    public bool CanAdd => auth.User?.Can("Customers", "Add") == true && auth.User.Can("Customers");
     public Task<Records<Passenger>> ListAsync(CancellationToken ct = default) => api.GetAsync<Records<Passenger>>(ApiRoutes.Record("customers"), ct);
     public static string Digits(string? phone) => string.Concat(Helpers.InputValidation.NormalizeDigits(phone).Where(char.IsDigit));
     public static string CleanName(string name) => string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -28,3 +28,5 @@ public sealed class PassengerService(IGenericRepository api, AuthService auth)
         return saved.Rows.SingleOrDefault(p => p.CustomerId == draft.CustomerId) ?? throw new InvalidOperationException("The passenger was saved but could not be selected. Refresh the passenger list before trying again.");
     }
 }
+
+

@@ -38,13 +38,13 @@ public sealed class ApiRepository(HttpClient client, IAccessTokenProvider tokens
         {
             var token = await tokens.GetTokenAsync(requestToken);
             using var response = await Execute(method, path, body, token, requestToken);
-            if (response.StatusCode != HttpStatusCode.Unauthorized) return await Read<T>(response, requestToken);
+            if (response.StatusCode != HttpStatusCode.Unauthorized) return await Task.Run(() => Read<T>(response, requestToken), requestToken);
             token = await tokens.RefreshAfterRejectionAsync(token, requestToken);
             // Retry only a rejected 401 request. Never retry ambiguous writes or 409 conflicts.
             using var retry = await Execute(method, path, body, token, requestToken);
             if (retry.StatusCode == HttpStatusCode.Unauthorized)
                 await tokens.RejectTokenAsync(token, requestToken);
-            return await Read<T>(retry, requestToken);
+            return await Task.Run(() => Read<T>(retry, requestToken), requestToken);
         }
         catch (ApiException ex) when (ex.Status == HttpStatusCode.NotFound)
         {

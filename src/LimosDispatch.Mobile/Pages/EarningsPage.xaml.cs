@@ -5,6 +5,7 @@ namespace LimosDispatch.Mobile.Pages;
 public partial class EarningsPage : ContentPage
 {
     private readonly EarningsViewModel model;
+    private bool initialLoadStarted;
 
     public EarningsPage(EarningsViewModel model)
     {
@@ -16,19 +17,27 @@ public partial class EarningsPage : ContentPage
         apply.Clicked += async (_, _) => await LimosDispatch.Core.Helpers.UserFeedback.RunAsync(async () =>
         {
             if (from.Date > to.Date) throw new InvalidOperationException("Choose a valid date range.");
-            model.ReportFrom = from.Date;
-            model.ReportTo = to.Date;
-            model.Month = new DateTime(to.Date.Year, to.Date.Month, 1);
-            await model.LoadAsync();
+            await model.ChangeRangeAsync(from.Date, to.Date);
         });
         ReportRange.Add(FilterDialog.Field("From", from), 0);
         ReportRange.Add(FilterDialog.Field("To", to), 1);
         ReportRange.Add(apply, 2);
     }
 
+    protected override void OnDisappearing() { model.Stop(); base.OnDisappearing(); }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        // Subsequent refreshes are explicit (Apply or pull-to-refresh), including return from a calendar.
+        if (initialLoadStarted) return;
+        initialLoadStarted = true;
         await LimosDispatch.Core.Helpers.UserFeedback.RunAsync(model.LoadAsync);
     }
 }
+
+
+
+
+
+

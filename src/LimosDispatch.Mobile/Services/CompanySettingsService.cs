@@ -19,9 +19,10 @@ public sealed class CompanySettingsService(IGenericRepository api, DispatchServi
             }
             else
             {
-                var settings = await api.GetAsync<JsonElement>("api/data/settings");
-                if (settings.TryGetProperty("currency", out var currency)) Currency = currency.GetString() ?? "";
-                if (settings.TryGetProperty("logo", out var logo)) Logo = ReadLogo(logo);
+                var shell = await new CompactWorkspaceService(api).ShellAsync();
+                var settings = FinanceService.Read(shell, "settings", default(JsonElement));
+                if (settings.ValueKind == JsonValueKind.Object && settings.TryGetProperty("currency", out var currency)) Currency = currency.GetString() ?? "";
+                if (settings.ValueKind == JsonValueKind.Object && settings.TryGetProperty("logo", out var logo)) Logo = ReadLogo(logo);
             }
         }
         catch (Exception ex) { await LimosDispatch.Core.Helpers.UserFeedback.ReportAsync(ex); }
@@ -57,3 +58,4 @@ public sealed class CompanySettingsService(IGenericRepository api, DispatchServi
             ? ImageSource.FromUri(uri) : null;
     }
 }
+

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using LimosDispatch.Core.Helpers;
@@ -5,6 +6,7 @@ namespace LimosDispatch.Mobile.ViewModels;
 public sealed class TripDetailViewModel : BaseViewModel
 {
     private readonly PushApi pushApi;
+    private readonly CompactWorkspaceService compact;
     private readonly FinanceService finance; private readonly DispatchService dispatch; private readonly AuthService auth; private readonly NavigationService nav; private readonly TrackingService tracking;
     private readonly MileageWorkflow mileage;
     private readonly OfflineSyncService offline;private readonly OfflineSyncCoordinator synchronization;
@@ -112,13 +114,13 @@ public sealed class TripDetailViewModel : BaseViewModel
     public AsyncCommand SendExtraCommand { get; }
     public AsyncCommand ResumeTrackingCommand { get; }
     public string LastLocation => tracking.LastLocationFor(Trip.Id);
-    public TripDetailViewModel(DispatchService dispatch, AuthService auth, NavigationService nav, TrackingService tracking,FinanceService finance,OfflineSyncService offline,OfflineSyncCoordinator synchronization, CompanySettingsService companySettings, PushApi pushApi, MileageWorkflow mileage)
+    public TripDetailViewModel(CompactWorkspaceService compact, DispatchService dispatch, AuthService auth, NavigationService nav, TrackingService tracking,FinanceService finance,OfflineSyncService offline,OfflineSyncCoordinator synchronization, CompanySettingsService companySettings, PushApi pushApi, MileageWorkflow mileage)
     {
-        this.pushApi = pushApi;
+        this.pushApi = pushApi; this.compact = compact;
         this.offline=offline;this.synchronization=synchronization;this.finance=finance; this.dispatch = dispatch; this.auth = auth; this.nav = nav; this.tracking = tracking;
         EditCommand=new(()=>Run(()=>nav.EditTripAsync(Trip.Id)));
         this.mileage = mileage;
-        CancelCommand=new(()=>Run(async()=>{if(!await nav.ConfirmAsync("Cancel journey",LocalizationService.Text("Cancel this journey? This does not issue a payment refund.")))return;await finance.CancelTripAsync(Trip.Id);await Reload();}));
+        CancelCommand=new(()=>Run(async()=>{if(!await nav.ConfirmAsync("Cancel journey",LocalizationService.Text("Cancel this journey? Payment and refund handling follows the company server rules.")))return;await finance.CancelTripAsync(Trip.Id);await Reload();}));
         PaymentCommand=new(()=>Run(async()=>{if(!CanSetPayment)throw new UnauthorizedAccessException();var records=await finance.RecordsAsync("trips");var row=records.Rows.FirstOrDefault(x=>FinanceService.Id(x)==Trip.Id);var next=PaymentState;if(!PaymentStates.Contains(next))throw new InvalidOperationException("Choose a valid payment state.");if(!await nav.ConfirmAsync("Payment record",LocalizationService.Format("Set the payment record to {0}? No money is collected or refunded.",LocalizationService.Text(next))))return;await finance.UpdateAsync("trips",Trip.Id,row,new(){["paid"]=next},records.Version,"Reservations");await Reload();}));
         UnassignCommand=new(()=>Run(async()=>{if(!CanEditTrip)throw new InvalidOperationException("This journey is locked. Refresh its current status.");var records=await finance.RecordsAsync("trips");var row=records.Rows.FirstOrDefault(x=>FinanceService.Id(x)==Trip.Id);if(!await nav.ConfirmAsync("Unassign chauffeur",LocalizationService.Text("Remove the chauffeur and vehicle assignment from this unstarted journey?")))return;await finance.UpdateAsync("trips",Trip.Id,row,new(){["driverId"]="",["driverName"]="",["driver"]="Unassigned",["vehicle"]="Unassigned",["status"]="Unassigned"},records.Version,"Reservations");await Reload();}));
         NoShowCommand=new(()=>Run(async()=>{if(!CanEditTrip)throw new InvalidOperationException("This journey is locked. Refresh its current status.");var records=await finance.RecordsAsync("trips");var row=records.Rows.FirstOrDefault(x=>FinanceService.Id(x)==Trip.Id);if(!await nav.ConfirmAsync("No-show",LocalizationService.Text("Mark this journey as no-show?")))return;await finance.UpdateAsync("trips",Trip.Id,row,new(){["status"]="No-show"},records.Version,"Reservations");await Reload();}));
@@ -170,6 +172,7 @@ public sealed class TripDetailViewModel : BaseViewModel
     {
         if(await offline.JourneyAsync(Trip.Id) is {EndedLocally:true,Synced:false} local){Trip=OfflineSyncService.Project(local);Notify();return;}
         if (IsAssignedDriver) { var result = await dispatch.DriverJourneyAsync(Trip.Id, ct); ct.ThrowIfCancellationRequested(); journey = result; Trip = result.Trip; }
+        else if (auth.User?.CanDispatch == true) { var detail = await compact.TripAsync(Trip.Id, ct); Trip = detail.Row.Deserialize<Trip>(LimosDispatch.Core.GenericRepository.ApiRepository.Json)!; }
         else { var detail = await pushApi.TripAsync(Trip.Id); ct.ThrowIfCancellationRequested(); Trip = detail; }
         await offline.RememberAsync(Trip);
         if (tracking.IsTracking(Trip.Id) && (!Trip.IsActive || journey?.TrackingAllowed == false)) await tracking.StopAsync(Trip.Id, discard: true);
@@ -189,7 +192,7 @@ public sealed class TripDetailViewModel : BaseViewModel
         await Reload();
         if (CanAssign)
         {
-            var workspace = await finance.WorkspaceAsync();
+            var workspace = await compact.ModulesAsync("drivers");
             var list = FinanceService.Read(workspace, "drivers", new List<Driver>());
             var savedVehicle = Trip.Vehicle;
             Drivers.Clear();
@@ -253,3 +256,5 @@ public sealed class TripDetailViewModel : BaseViewModel
         await dispatch.AssignAsync(Trip, SelectedDriver, Vehicle); await Reload();
     }
 }
+
+

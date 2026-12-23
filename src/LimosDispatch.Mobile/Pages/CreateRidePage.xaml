@@ -18,7 +18,11 @@
     <Label Text="{DynamicResource Ui_JOURNEY_PRICING_96bc87}" Style="{StaticResource Eyebrow}"/>
     <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><Border Style="{StaticResource Field}"><controls:ChoicePicker ItemsSource="{Binding Types}" SelectedItem="{Binding TripType}" Title="{DynamicResource Ui_Journey_type_a1242d}"/></Border><Border Grid.Column="1" Style="{StaticResource Field}"><controls:ChoicePicker LocalizeItems="False" ItemsSource="{Binding VehicleTypes}" SelectedItem="{Binding VehicleType}" Title="{DynamicResource Ui_Vehicle_type_964438}"/></Border></Grid>
     <Border IsVisible="{Binding IsHourly}" Style="{StaticResource Field}"><Entry Text="{Binding Hours}" Placeholder="{DynamicResource Ui_Duration_in_hours_df9534}" Keyboard="Numeric"/></Border>
-    <Grid ColumnDefinitions="*,Auto"><Label Text="{DynamicResource Ui_Base_fare_0778fa}" TextColor="{DynamicResource Muted}" VerticalOptions="Center"/><Label Grid.Column="1" Text="{Binding FareDisplay}" FontSize="22" FontFamily="{DynamicResource AppFontSemibold}" TextColor="{DynamicResource Ink}"/></Grid>
+    <VerticalStackLayout IsVisible="{Binding IsThirdParty,Converter={StaticResource Inverse}}" Spacing="8">
+     <Label Text="{DynamicResource Ui_Base_fare_0778fa}" Style="{StaticResource FieldLabel}"/>
+     <Border Style="{StaticResource Field}"><Entry Text="{Binding Fare,Mode=TwoWay}" Keyboard="Numeric" Placeholder="0.00"/></Border>
+     <Button Text="{DynamicResource Ui_Use_calculated_fare_b06a39}" Command="{Binding UseCalculatedFareCommand}" IsVisible="{Binding CanUseCalculatedFare}" HorizontalOptions="Start" Style="{StaticResource Secondary}"/>
+    </VerticalStackLayout>
     <Label Text="{DynamicResource Ui_Distance_company_mileage_band_Hourly_booked_hours_hourly_rate_dee40c}" Style="{StaticResource MutedText}"/>
     <BoxView HeightRequest="1" Color="{DynamicResource Line}"/><Grid ColumnDefinitions="*,Auto"><Label Text="{DynamicResource Ui_Final_total_2d5825}" FontFamily="{DynamicResource AppFontSemibold}" VerticalOptions="Center"/><Label Grid.Column="1" Text="{Binding TotalDisplay}" FontSize="20" FontFamily="{DynamicResource AppFontSemibold}" TextColor="{DynamicResource AccentText}"/></Grid><Label Text="{Binding QuoteStatus,Converter={StaticResource LocalizedText}}" Style="{StaticResource MutedText}"/>
    </VerticalStackLayout></Border>

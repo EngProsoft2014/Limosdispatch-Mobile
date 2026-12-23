@@ -98,7 +98,7 @@ public sealed class LoginViewModel : BaseViewModel
         if (!RememberMe) await loginMemory.ClearAsync();
         await sessionStore.SetPersistenceAsync(RememberMe);
         await realtime.ResetAsync();
-        await auth.LoginAsync(Company, Email, Password);
+        await auth.LoginAsync(Company, Email, Password, rememberDevice: RememberMe);
         await CompleteLogin();
     }
     private async Task CompleteLogin()
@@ -121,3 +121,4 @@ public sealed class LoginViewModel : BaseViewModel
         await CompleteLogin();
     }
 }
+

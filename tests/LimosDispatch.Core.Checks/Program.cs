@@ -7,6 +7,12 @@ using LimosDispatch.Core.GenericRepository;
 
 var passed = 0;
 void Check(bool condition, string name) { if (!condition) throw new Exception("FAILED: " + name); Console.WriteLine("PASS " + name); passed++; }
+Check(StoreVersion.IsNewer("1.10", "1.9"), "Store versions compare numeric components");
+Check(!StoreVersion.IsNewer("1.1.0", "1.1"), "Equivalent store versions do not prompt");
+Check(!StoreVersion.IsNewer("1.0", "1.1"), "Older store version does not prompt");
+Check(!StoreVersion.IsNewer("unknown", "1.1"), "Malformed store version does not invent an update");
+Check(new Trip { BookingSource="Third Party", FareInCompanyName="Partner A" }.FarmInDisplay == "Farm-In · Partner A", "Farm-In displays saved company name");
+Check(new Trip { BookingSource="Third Party", Name="Passenger" }.FarmInDisplay == "Farm-In · Company unavailable", "Farm-In never substitutes passenger for missing company");
 var gpsFilter = new TrackingPointFilter();
 var gpsStart = new GpsPoint(1794260000000,29.98,-95.34,5);
 Check(gpsFilter.Accept(gpsStart), "Live tracking accepts initial map position");
@@ -427,6 +433,7 @@ Check(northbound.HasValue && Math.Abs(northbound.Value) < .01 && eastbound.HasVa
     "Playback facing follows the recorded route even when seeking backwards");
 Console.WriteLine($"{passed} checks passed.");
 await FinanceChecks.RunAsync();
+await R12Checks.RunAsync();
 await LiveChecks.RunAsync();
 await WriteQaChecks.RunAsync();
 await PushQaChecks.RunAsync();
@@ -447,3 +454,5 @@ sealed class StaticTokens : IAccessTokenProvider
 {
  public int Refreshes; public Task<string> GetTokenAsync(CancellationToken ct = default) => Task.FromResult("token"); public Task<string> RefreshAfterRejectionAsync(string r, CancellationToken ct = default) { Refreshes++; return Task.FromResult("fresh"); }
 }
+
+

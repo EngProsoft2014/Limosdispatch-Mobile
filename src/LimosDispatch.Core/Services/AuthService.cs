@@ -16,14 +16,14 @@ public sealed class AuthService(HttpClient client, ISessionStore store) : IAcces
     private bool loaded;
     public UserProfile? User { get; private set; }
     public event Action? SignedOut;
-    public async Task LoginAsync(string company, string email, string password, CancellationToken ct = default)
+    public async Task LoginAsync(string company, string email, string password, CancellationToken ct = default, bool rememberDevice = false)
     {
         company = company.Trim().ToLowerInvariant();
         if (!System.Text.RegularExpressions.Regex.IsMatch(company, "^[a-z0-9][a-z0-9-]{0,62}$")) throw new InvalidOperationException("Enter a valid company code, for example lux.");
         await gate.WaitAsync(ct);
         try
         {
-            using var r = await client.PostAsJsonAsync(ApiRoutes.Login, new LoginRequest(company, email.Trim(), password), ApiRepository.Json, ct);
+            using var r = await client.PostAsJsonAsync(ApiRoutes.Login, new LoginRequest(company, email.Trim(), password, rememberDevice), ApiRepository.Json, ct);
             var pair = await ApiRepository.Read<TokenPair>(r, ct);
             if (string.IsNullOrEmpty(pair.AccessToken) || string.IsNullOrEmpty(pair.RefreshToken)) throw new InvalidOperationException("The login response did not include session tokens.");
             pair.Company = company;
@@ -100,7 +100,7 @@ public sealed class AuthService(HttpClient client, ISessionStore store) : IAcces
         {
             if (current is not null)
             {
-                using var req = new HttpRequestMessage(HttpMethod.Post, "api/auth/logout") { Content = JsonContent.Create(new { refreshToken = current.RefreshToken }) };
+                using var req = new HttpRequestMessage(HttpMethod.Post, "api/auth/logout-current") { Content = JsonContent.Create(new { refreshToken = current.RefreshToken }) };
                 req.Headers.Authorization = new("Bearer", current.AccessToken);
                 try { using var response = await client.SendAsync(req); } catch (HttpRequestException) { }
             }
@@ -109,3 +109,4 @@ public sealed class AuthService(HttpClient client, ISessionStore store) : IAcces
         finally { gate.Release(); }
     }
 }
+

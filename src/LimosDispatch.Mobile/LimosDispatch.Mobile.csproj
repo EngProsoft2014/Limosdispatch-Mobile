@@ -15,6 +15,7 @@
 <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.14"/><PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0"/>
 </ItemGroup><ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
 <GoogleServicesJson Include="Platforms/Android/google-services.json"/>
+<PackageReference Include="Xamarin.Google.Android.Play.App.Update" Version="2.1.0.10"/>
 </ItemGroup><PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
 <CodesignEntitlements>Platforms/iOS/Entitlements.plist</CodesignEntitlements>
 <CodesignEntitlements Condition="'$(Configuration)' == 'Release'">Platforms/iOS/Entitlements.Release.plist</CodesignEntitlements>
@@ -27,3 +28,5 @@
 <PackageReference Include="AdamE.Google.iOS.Maps" Version="9.2.0.8"/>
 </ItemGroup>
 <Import Project="../LimosDispatch.Core/LimosDispatch.Core.projitems" Label="Shared"/></Project>
+
+

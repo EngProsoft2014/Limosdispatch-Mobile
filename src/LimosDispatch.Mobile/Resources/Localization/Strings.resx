@@ -1721,4 +1721,10 @@
   <data name="Ui_License_plate_bf59a7" xml:space="preserve"><value>License plate</value></data>
   <data name="Ui_Enter_a_name_86c810" xml:space="preserve"><value>Enter a name.</value></data>
   <data name="Ui_Copied_8e3df4" xml:space="preserve"><value>Copied</value></data>
+  <data name="Ui_Load_all_driver_totals_18ffa3" xml:space="preserve"><value>Load all driver totals</value></data>
+  <data name="Ui_Collection_summary_10e4d5" xml:space="preserve"><value>Collection summary</value></data>
+<data name="Ui_Not_loaded_450966" xml:space="preserve"><value>Not loaded</value></data>
+  <data name="Ui_Use_calculated_fare_b06a39" xml:space="preserve"><value>Use calculated fare</value></data>
 </root>
+
+

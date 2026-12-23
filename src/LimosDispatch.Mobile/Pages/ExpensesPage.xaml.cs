@@ -1,8 +1,13 @@
 using LimosDispatch.Mobile.ViewModels;
 namespace LimosDispatch.Mobile.Pages;
-public partial class ExpensesPage:ContentPage {readonly ExpensesViewModel model; public ExpensesPage(ExpensesViewModel model){InitializeComponent();BindingContext=this.model=model;} protected override async void OnAppearing(){base.OnAppearing();await LimosDispatch.Core.Helpers.UserFeedback.RunAsync(model.LoadAsync);}
+public partial class ExpensesPage:ContentPage {readonly ExpensesViewModel model; public ExpensesPage(ExpensesViewModel model){InitializeComponent();BindingContext=this.model=model;} protected override async void OnAppearing(){base.OnAppearing();if (!showingFilters) await LimosDispatch.Core.Helpers.UserFeedback.RunAsync(model.LoadAsync);}
+    private bool showingFilters;
+    protected override void OnDisappearing() { base.OnDisappearing(); if (!showingFilters) model.Stop(); }
     private async void OnFiltersClicked(object? sender, EventArgs e) =>
         await LimosDispatch.Core.Helpers.UserFeedback.RunAsync(async () =>
+        {
+        showingFilters = true;
+        try
         {
         var from = new Controls.DateChoicePicker { Date = model.From, MaximumDate = model.Today };
         var to = new Controls.DateChoicePicker { Date = model.To, MaximumDate = model.Today };
@@ -35,7 +40,9 @@ public partial class ExpensesPage:ContentPage {readonly ExpensesViewModel model;
         model.ScopeFilter = (string?)scope.SelectedItem ?? model.ScopeFilter;
         model.VehicleFilter = (string?)vehicle.SelectedItem ?? model.VehicleFilter;
         model.DriverFilter = (driver?.SelectedItem as DriverOption)?.Name;
-        await model.LoadAsync();
+        model.ApplyFilters();
+        }
+        finally { showingFilters = false; }
         });
     private sealed record DriverOption(string? Name, string Label);
 }

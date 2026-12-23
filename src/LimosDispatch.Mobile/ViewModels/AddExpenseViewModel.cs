@@ -6,7 +6,7 @@ using LimosDispatch.Core.Helpers;
 namespace LimosDispatch.Mobile.ViewModels;
 public sealed class AddExpenseViewModel:BaseViewModel
 {
-    private readonly DispatchService dispatch;private readonly ReceiptService receipts;private readonly AuthService auth;private readonly NavigationService nav;private readonly FinanceService finance;
+    private readonly DispatchService dispatch;private readonly ReceiptService receipts;private readonly AuthService auth;private readonly NavigationService nav;private readonly FinanceService finance;private readonly CompactWorkspaceService compact;
     private string draftId=Guid.NewGuid().ToString();private long version;private bool loaded,saved,conflict;
     private Expense? original;private Receipt? receipt;private ImageSource? preview;
     private string name="",category="",amount="",notes="",driver="",vehicle="",scope="General",kind="Operating expense";private DateTime date=DateTime.Today;
@@ -20,9 +20,9 @@ public sealed class AddExpenseViewModel:BaseViewModel
     public ObservableCollection<string> Categories{get;}=[];public ObservableCollection<string> Drivers{get;}=[];public ObservableCollection<string> Vehicles{get;}=[];
     public IReadOnlyList<string> Scopes{get;}=["General","Vehicle"];public IReadOnlyList<string> CostKinds{get;}=["Operating expense","Driver payroll payment","Other staff salary"];
     public AsyncCommand CaptureCommand{get;}public AsyncCommand PickCommand{get;}public AsyncCommand FileCommand{get;}public AsyncCommand RemoveReceiptCommand{get;}public AsyncCommand OpenAttachmentCommand{get;}public AsyncCommand SaveCommand{get;}public AsyncCommand CategoriesCommand{get;}
-    public AddExpenseViewModel(DispatchService dispatch,ReceiptService receipts,AuthService auth,NavigationService nav,FinanceService finance)
+    public AddExpenseViewModel(DispatchService dispatch,ReceiptService receipts,AuthService auth,NavigationService nav,FinanceService finance,CompactWorkspaceService compact)
     {
-        this.dispatch=dispatch;this.receipts=receipts;this.auth=auth;this.nav=nav;this.finance=finance;Driver=IsDispatcher?"":auth.User?.Name??"";
+        this.compact=compact;this.dispatch=dispatch;this.receipts=receipts;this.auth=auth;this.nav=nav;this.finance=finance;Driver=IsDispatcher?"":auth.User?.Name??"";
         CaptureCommand=new(()=>Run(async()=>SetReceipt(await receipts.CaptureAsync())));PickCommand=new(()=>Run(async()=>SetReceipt(await receipts.PickAsync())));FileCommand=new(()=>Run(async()=>SetReceipt(await receipts.PickFileAsync())));
         RemoveReceiptCommand=new(()=>{receipt=null;Preview=null;NotifyReceipt();return Task.CompletedTask;});OpenAttachmentCommand=new(()=>Run(async()=>{if(receipt is not null)await ReceiptService.OpenAsync(receipt);}));
         SaveCommand=new(()=>Run(Save));RefreshCommand=new(()=>{loaded=false;conflict=false;return LoadAsync();});CategoriesCommand=new(()=>Run(()=>nav.PushAsync<Pages.ExpenseCategoriesPage>()));PropertyChanged+=(_,e)=>{if(e.PropertyName==nameof(IsBusy))Raise(nameof(CanSave));};
@@ -37,7 +37,7 @@ public sealed class AddExpenseViewModel:BaseViewModel
         foreach (var choice in choices.Categories.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase))
             Categories.Add(choice);
 
-        var records = await dispatch.ExpensesAsync();
+        var records = original is null ? await compact.ExpensesAsync() : await dispatch.ExpensesAsync();
         foreach (var choice in records.Rows.Select(e => e.Category).Where(c => !string.IsNullOrWhiteSpace(c)))
             if (!Categories.Contains(choice, StringComparer.OrdinalIgnoreCase)) Categories.Add(choice);
         Drivers.Clear();Drivers.Add("");foreach(var d in choices.Drivers)Drivers.Add(d.Name);Vehicles.Clear();foreach(var v in choices.Vehicles)Vehicles.Add(v.Plate+" · "+v.Name);

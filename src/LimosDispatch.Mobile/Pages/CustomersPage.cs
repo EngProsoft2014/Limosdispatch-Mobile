@@ -14,6 +14,7 @@ internal sealed class CustomerEditorPage : ContentPage
     private readonly ChoicePicker discountChoice = new() { Title = "Automatic invoice discount", DisplayMember = "Label" };
     private sealed record DiscountOption(string Id, string Label, decimal Percentage);
     private readonly string requestId = "CUS-" + Guid.NewGuid();
+    private readonly string recordId = Guid.NewGuid().ToString();
 
     public CustomerEditorPage(IGenericRepository api, FinanceService finance, JsonElement? original, Func<Passenger, Task> saved)
     {
@@ -117,7 +118,7 @@ internal sealed class CustomerEditorPage : ContentPage
                 var validation = new[] { InputValidation.NameError(entries["name"].Text), InputValidation.PhoneError(entries["phone"].Text), InputValidation.EmailError(entries["email"].Text), InputValidation.EmailError(entries["billingEmail"].Text) }.FirstOrDefault(value => !string.IsNullOrEmpty(value));
                 if (validation is not null) throw new InvalidOperationException(validation);
                 if (!choicesLoaded) throw new InvalidOperationException("Customer options are still loading. Please try again.");
-                var workspace = await finance.WorkspaceAsync();
+                var workspace = await new CompactWorkspaceService(api).ModulesAsync("customers");
                 var rows = FinanceService.Read(workspace, "customers", new List<JsonElement>());
                 var id = original is null ? requestId : Read(original, "customerId");
                 var index = rows.FindIndex(row => Read(row, "customerId") == id);
@@ -138,11 +139,22 @@ internal sealed class CustomerEditorPage : ContentPage
                 }
                 if (limit < 0) throw new InvalidOperationException("Credit limit cannot be negative.");
                 record["limit"] = limit;
-                var updated = JsonSerializer.SerializeToElement(record, ApiRepository.Json);
-                if (index >= 0) rows[index] = updated; else rows.Add(updated);
-                var data = new Dictionary<string, object> { ["customers"] = rows };
-                await api.PutAsync<JsonElement>("api/workspace", new { version = workspace.Version, data, action = Title });
-                var current = FinanceService.Read(await finance.WorkspaceAsync(), "customers", new List<JsonElement>());
+                var compact = new CompactWorkspaceService(api);
+                if (original is null)
+                {
+                    // A retry reuses the same IDs and reconciles an already-created customer.
+                    if (index < 0)
+                    {
+                        await compact.CanCreateCustomerAsync();
+                        record["id"] = recordId;
+                        await compact.CreateCustomerAsync(record, workspace.Version);
+                    }
+                }
+                else
+                {
+                    await compact.SaveRowAsync("customers", record, workspace.Version, Title);
+                }
+                var current = FinanceService.Read(await compact.ModulesAsync("customers"), "customers", new List<JsonElement>());
                 var confirmed = current.Single(row => Read(row, "customerId") == id);
                 var customer = confirmed.Deserialize<Passenger>(ApiRepository.Json)!;
                 await Navigation.PopModalAsync();
@@ -229,7 +241,7 @@ public sealed class CustomersPage : ContentPage
     {
         if (loading) return;
         loading = true;
-        try { finance.Demand("Customers"); rows = FinanceService.Read(await finance.WorkspaceAsync(), "customers", new List<JsonElement>()); Render(); }
+        try { finance.Demand("Customers"); rows = FinanceService.Read(await new CompactWorkspaceService(api).ModulesAsync("customers"), "customers", new List<JsonElement>()); Render(); }
         catch (Exception ex) { await UserFeedback.ReportAsync(ex); }
         finally { loading = false; }
     }
@@ -274,6 +286,9 @@ public sealed class CustomersPage : ContentPage
     }
     private Task OpenEditor(JsonElement? row) => Navigation.PushModalAsync(new CustomerEditorPage(api, finance, row, _ => Load()));
 }
+
+
+
 
 
 

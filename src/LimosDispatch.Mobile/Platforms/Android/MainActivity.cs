@@ -1,4 +1,4 @@
-﻿using Android.App;
+using Android.App;
 using Android.Content.PM;
 using Android.OS;
 
@@ -20,7 +20,22 @@ public class MainActivity : MauiAppCompatActivity
             AndroidX.Core.View.WindowCompat.GetInsetsController(Window, Window.DecorView) is { } controller)
             controller.AppearanceLightStatusBars = false;
     }
-    protected override void OnNewIntent(Android.Content.Intent? intent) { base.OnNewIntent(intent); Platforms.Android.AndroidPush.Receive(intent); ReceiveLink(intent); }
+    protected override void OnNewIntent(Android.Content.Intent? intent)
+    {
+        base.OnNewIntent(intent); Platforms.Android.AndroidPush.Receive(intent); ReceiveLink(intent);
+#if DEBUG
+        // Explicit UI QA only; never compiled into a store release or treated as a real update.
+        if (intent?.GetStringExtra("store_update_preview") is "en" or "ar" or "es")
+            MainThread.BeginInvokeOnMainThread(async () =>
+            {
+                var root = Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Page;
+                if (root is not null && root.Navigation.ModalStack.Count == 0)
+                    await root.Navigation.PushModalAsync(new Pages.StoreUpdatePage(
+                        new StoreRelease("1.2", new Uri("https://play.google.com/store/apps/details?id=com.limosdispatch.mobile")),
+                        intent.GetStringExtra("store_update_preview")), false);
+            });
+#endif
+    }
     private static void ReceiveLink(Android.Content.Intent? intent)
     {
         if (intent?.Action == Android.Content.Intent.ActionView)
@@ -32,3 +47,4 @@ public class MainActivity : MauiAppCompatActivity
         public void OnSplashScreenExit(global::Android.Window.SplashScreenView? view) => view?.Remove();
     }
 }
+

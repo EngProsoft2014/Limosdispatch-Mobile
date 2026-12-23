@@ -6,9 +6,9 @@ using LimosDispatch.Core.Models;
 using LimosDispatch.Core.GenericRepository;
 static class FinanceChecks
 {
- public static async Task RunAsync(){int passed=0,writes=0;string response="",lastBody="",lastPath="";HttpMethod? lastMethod=null;
+ public static async Task RunAsync(){int passed=0,writes=0;string response="",lastBody="",lastPath="";HttpMethod? lastMethod=null;var reads=new List<string>();
  void Check(bool condition,string label){if(!condition)throw new Exception("Finance check failed: "+label);passed++;}
- var client=new HttpClient(new Handler(async req=>{if(req.RequestUri!.AbsolutePath=="/api/auth/login")return Json("{\"accessToken\":\"qa\",\"refreshToken\":\"qa-refresh\",\"expiresAt\":\"2035-01-01T00:00:00Z\",\"company\":\"lux\"}");if(req.Method==HttpMethod.Get)return Json(response);writes++;lastMethod=req.Method;lastPath=req.RequestUri.AbsolutePath;lastBody=req.Content is null?"":await req.Content.ReadAsStringAsync();return Json("{}");})){BaseAddress=new("https://example.test/")};
+ var client=new HttpClient(new Handler(async req=>{if(req.RequestUri!.AbsolutePath=="/api/auth/login")return Json("{\"accessToken\":\"qa\",\"refreshToken\":\"qa-refresh\",\"expiresAt\":\"2035-01-01T00:00:00Z\",\"company\":\"lux\"}");if(req.Method==HttpMethod.Get){reads.Add(req.RequestUri.PathAndQuery);return Json(response);}writes++;lastMethod=req.Method;lastPath=req.RequestUri.AbsolutePath;lastBody=req.Content is null?"":await req.Content.ReadAsStringAsync();return Json("{}");})){BaseAddress=new("https://example.test/")};
  var auth=new AuthService(client,new Store());await auth.LoginAsync("lux","test@example.test","local");auth.SetUser(new(){Company="lux",Role="Admin"});var service=new FinanceService(new ApiRepository(client,auth),auth);
  var original=JsonSerializer.Deserialize<JsonElement>("{\"id\":\"QA\",\"name\":\"old\",\"history\":[{\"status\":\"Confirmed\",\"at\":1}],\"unknownField\":{\"keep\":true}}");response="{\"version\":4,\"rows\":["+original.GetRawText()+"]}";
  await service.UpdateAsync("trips","QA",original,new(){["name"]="new"},1,"Reservations");var body=JsonDocument.Parse(lastBody).RootElement;Check(lastMethod==HttpMethod.Put&&body.GetProperty("version").GetInt64()==4,"unrelated version change uses fresh optimistic version");Check(body.GetProperty("record").GetProperty("history")[0].GetProperty("at").GetInt32()==1&&body.GetProperty("record").GetProperty("unknownField").GetProperty("keep").GetBoolean(),"partial edit preserves history and unknown server fields");
@@ -35,6 +35,14 @@ static class FinanceChecks
  try{await service.UpdateAsync("expenses","QA",otherExpense,new(){["amount"]=1},30,"Expenses");throw new Exception("Missing ownership guard");}catch(UnauthorizedAccessException){Check(writes==before,"driver edit permission cannot update another owner's expense");}
  foreach(var language in new[]{"en","ar","es"}){var display=LimosDispatch.Core.Helpers.DisplayCulture.ForLanguage(language);Check(1234.56m.ToString("N2",display)=="1,234.56",language+" uses English numeric punctuation");Check(12.5m.ToString("0.##",display)=="12.5",language+" editors retain decimal dot");}
  Check(new DateTime(2026,11,9).ToString("MMMM",LimosDispatch.Core.Helpers.DisplayCulture.ForLanguage("es"))=="noviembre","number policy preserves translated month names");
+ auth.SetUser(new UserProfile{Role="Admin",Company="lux"});
+ response="{\"data\":{\"expenseLookups\":{\"categories\":[\"Fuel\"]},\"expenseCategories\":[\"Fuel\",\"Water\"],\"drivers\":[{\"id\":\"d1\",\"name\":\"Test\"}],\"fleet\":[{\"id\":\"v1\",\"plate\":\"TEST\",\"name\":\"Vehicle\"}]}}";
+ reads.Clear();var choices=await service.ExpenseChoicesAsync();
+ Check(reads.Count==1&&reads[0].StartsWith("/api/workspace-compact/modules?"),"admin expense choices use one scoped read instead of the full workspace");
+ Check(choices.Categories.SequenceEqual(new[]{"Fuel","Water"})&&choices.Drivers.Count==1&&choices.Vehicles.Count==1,"scoped expense choices preserve existing categories, drivers and vehicles");
+ auth.SetUser(new(){Company="lux",Role="Driver",Name="QA DRIVER",Permissions=new(){["Expenses"]=new(){View=true}}});
+ reads.Clear();await service.ExpenseChoicesAsync();
+ Check(reads.Count==1&&reads[0]=="/api/workspace","non-admin expense choices retain the existing role-scoped read path");
  Console.WriteLine($"{passed} finance contract checks passed (mock HTTP only).");
  }
  static HttpResponseMessage Json(string text)=>new(HttpStatusCode.OK){Content=new StringContent(text,Encoding.UTF8,"application/json")};

@@ -92,12 +92,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<ISessionStore>(s => s.GetRequiredService<SecureSessionStore>()); builder.Services.AddSingleton<AuthService>();
         builder.Services.AddSingleton<IAccessTokenProvider>(s => s.GetRequiredService<AuthService>());
         builder.Services.AddSingleton<IGenericRepository, ApiRepository>(); builder.Services.AddSingleton<DispatchService>(); builder.Services.AddSingleton<NavigationService>();
+        builder.Services.AddSingleton<StoreUpdateService>();
         builder.Services.AddSingleton<RealtimeService>(); builder.Services.AddSingleton<ReceiptService>(); builder.Services.AddSingleton<TrackingHubOptions>(); builder.Services.AddSingleton<ITrackingPublisher,TrackingHubPublisher>(); builder.Services.AddSingleton<TrackingService>();
         builder.Services.AddSingleton<IOfflineSyncStore>(_=>{var path=Path.Combine(FileSystem.AppDataDirectory,"offline-sync-v1.db3");return new SqliteOfflineSyncStore(path,()=>OfflineStoreKey.LoadAsync(path));});
         builder.Services.AddSingleton<OfflineSyncService>(sp=>{var auth=sp.GetRequiredService<AuthService>();return new OfflineSyncService(auth,sp.GetRequiredService<IOfflineSyncStore>(),scope=>new ApiRepository(sp.GetRequiredService<HttpClient>(),new OfflineScopedTokens(auth,scope)));});
         builder.Services.AddSingleton<OfflineSyncCoordinator>();
         builder.Services.AddTransient<SynchronizationViewModel>();builder.Services.AddTransient<SynchronizationPage>();
-        builder.Services.AddSingleton<FinanceService>();builder.Services.AddSingleton<StatementExportService>();
+        builder.Services.AddSingleton<CompactWorkspaceService>(); builder.Services.AddSingleton<FinanceService>();builder.Services.AddSingleton<StatementExportService>();
         builder.Services.AddSingleton<TrackingArchiveService>();
         builder.Services.AddSingleton<CompanySettingsService>();
         builder.Services.AddSingleton<RideNotifications>();
@@ -150,3 +151,5 @@ public static class MauiProgram
         catch (Exception) { System.Diagnostics.Debug.WriteLine("Firebase initialization failed. Device notifications remain unavailable; the workspace can still open."); }
     }
 }
+
+

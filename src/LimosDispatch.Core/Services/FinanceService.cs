@@ -13,7 +13,9 @@ public sealed class FinanceService(IGenericRepository api,AuthService auth)
     public async Task<ExpenseLookups> ExpenseChoicesAsync(CancellationToken ct=default)
     {
         Demand("Expenses");
-        var workspace = await WorkspaceAsync(ct);
+        var workspace = User.IsAdmin
+            ? await api.GetAsync<WorkspaceEnvelope>("api/workspace-compact/modules?keys=expenseLookups,expenseCategories,fleet,drivers", ct)
+            : await WorkspaceAsync(ct);
         var lookups = Read(workspace, "expenseLookups", new ExpenseLookups());
         lookups.Categories = (lookups.Categories ?? [])
             .Concat(Read(workspace, "expenseCategories", new List<string>()))
@@ -70,6 +72,18 @@ public sealed class FinanceService(IGenericRepository api,AuthService auth)
     }
     public Task<FinancialReport> ReportAsync(DateTime from,DateTime to,CancellationToken ct=default)
     {Demand("Reports");if(from.Date>to.Date)throw new InvalidOperationException("Select a valid date range.");return api.GetAsync<FinancialReport>($"api/reports/profitability?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}",ct);}
+    public Task<JsonElement> FinalizeRangeAsync(Statement statement, DateTime from, DateTime to, string token, CancellationToken ct = default)
+    {
+        Demand("Payouts", "Edit");
+        if (statement.Finalized || statement.NeedsReview || string.IsNullOrWhiteSpace(statement.DriverId) || string.IsNullOrWhiteSpace(token) || from > to)
+            throw new InvalidOperationException("Refresh and review this statement before finalizing.");
+        return api.PostAsync<JsonElement>("api/financial-adjustments/finalize", new
+        {
+            driverId = statement.DriverId, amount = statement.Total,
+            periodFrom = from.ToString("yyyy-MM-dd"), periodTo = to.ToString("yyyy-MM-dd"),
+            expectedToken = token, requestId = Guid.NewGuid().ToString()
+        }, ct);
+    }
     public async Task FinalizeAsync(Statement reviewed)
     {
         Demand("Payouts","Edit");if(reviewed.Finalized||reviewed.NeedsReview||reviewed.Rows.Count==0&&!reviewed.IsSalary)throw new InvalidOperationException("Resolve all review items before finalizing.");

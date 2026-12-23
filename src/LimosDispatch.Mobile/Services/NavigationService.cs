@@ -8,8 +8,8 @@ public sealed class NavigationService(IServiceProvider services)
     public bool IsWorkspaceOpen => Application.Current?.Windows.FirstOrDefault()?.Page is Shell;
     public Page CreateStartup() { IsRestoringSession = true; return services.GetRequiredService<StartupPage>(); }
     public Page CreateLogin() => new NavigationPage(services.GetRequiredService<LoginPage>()) { BarBackgroundColor = Color.FromArgb("#12202D"), BarTextColor = Colors.White };
-    public void OpenWorkspace(UserProfile user) { IsRestoringSession = false; Application.Current!.Windows[0].Page = new AppShell(services, user); services.GetRequiredService<OfflineSyncCoordinator>().Start(); MainThread.BeginInvokeOnMainThread(() => { _ = LimosDispatch.Core.Helpers.UserFeedback.RunAsync(services.GetRequiredService<RideLinkService>().OpenPendingAsync); _ = LimosDispatch.Core.Helpers.UserFeedback.RunAsync(services.GetRequiredService<PushService>().StartSessionAsync); }); }
-    public void OpenLogin() { IsRestoringSession = false; if (Application.Current?.Windows.Count > 0) Application.Current.Windows[0].Page = CreateLogin(); }
+    public void OpenWorkspace(UserProfile user) { IsRestoringSession = false; Application.Current!.Windows[0].Page = new AppShell(services, user); services.GetRequiredService<OfflineSyncCoordinator>().Start(); _ = services.GetRequiredService<StoreUpdateService>().CheckAsync(); MainThread.BeginInvokeOnMainThread(() => { _ = LimosDispatch.Core.Helpers.UserFeedback.RunAsync(services.GetRequiredService<RideLinkService>().OpenPendingAsync); _ = LimosDispatch.Core.Helpers.UserFeedback.RunAsync(services.GetRequiredService<PushService>().StartSessionAsync); }); }
+    public void OpenLogin() { IsRestoringSession = false; if (Application.Current?.Windows.Count > 0) { Application.Current.Windows[0].Page = CreateLogin(); _ = services.GetRequiredService<StoreUpdateService>().CheckAsync(); } }
     public Task PushAsync<T>() where T : Page => Root.Navigation.PushAsync(services.GetRequiredService<T>());
     public async Task PopAsync() => await Root.Navigation.PopAsync();
     public async Task<GoogleAddress?> SelectAddressAsync(string title)
@@ -52,3 +52,4 @@ public sealed class NavigationService(IServiceProvider services)
 
     public Task<bool> ConfirmAsync(string title, string message) => FeedbackService.ConfirmAsync(message, "Confirm");
 }
+
